@@ -1,0 +1,253 @@
+Name: Jedediah Klenam Dogbey
+ID: 26782028
+Cohort: B
+
+
+
+
+MariaDB [(none)]> show databases;
++--------------------+
+| Database           |
++--------------------+
+| contact_info       |
+| elite_movieco      |
+| hotel              |
+| information_schema |
+| mydb               |
+| mysql              |
+| performance_schema |
+| sys                |
+| test               |
++--------------------+
+9 rows in set (0.003 sec)
+
+MariaDB [(none)]> create database company;
+Query OK, 1 row affected (0.010 sec)
+
+MariaDB [(none)]> use company;
+Database changed
+MariaDB [company]> -- 1. DEPARTMENT TABLE
+MariaDB [company]> --    Created first because Employee will reference it
+MariaDB [company]> CREATE TABLE Department (
+    ->     deptNo      INT             NOT NULL,
+    ->     deptName    VARCHAR(100)    NOT NULL,
+    ->     mgrEmpNo    INT,                        -- Manager (references Employee, added later)
+    ->
+    ->     CONSTRAINT pk_department PRIMARY KEY (deptNo)
+    -> );
+Query OK, 0 rows affected, 1 warning (0.018 sec)
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- 2. EMPLOYEE TABLE
+MariaDB [company]> --    References Department (every employee belongs to a department)
+MariaDB [company]> CREATE TABLE Employee (
+    ->     empNo       INT             NOT NULL,
+    ->     fName       VARCHAR(50)     NOT NULL,
+    ->     lName       VARCHAR(50)     NOT NULL,
+    ->     address     VARCHAR(200),
+    ->     DOB         DATE,
+    ->     sex         CHAR(1),                    -- 'M' or 'F'
+    ->     position    VARCHAR(100),
+    ->     deptNo      INT             NOT NULL,   -- Which department this employee belongs to
+    ->
+    ->     CONSTRAINT pk_employee   PRIMARY KEY (empNo),
+    ->     CONSTRAINT fk_emp_dept   FOREIGN KEY (deptNo) REFERENCES Department(deptNo)
+    -> );
+Query OK, 0 rows affected, 1 warning (0.020 sec)
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- 3. ADD MANAGER REFERENCE TO DEPARTMENT
+MariaDB [company]> --    We can only do this now that the Employee table exists
+MariaDB [company]> ALTER TABLE Department
+    ->     ADD CONSTRAINT fk_dept_manager
+    ->     FOREIGN KEY (mgrEmpNo) REFERENCES Employee(empNo);
+Query OK, 0 rows affected (0.047 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- 4. PROJECT TABLE
+MariaDB [company]> --    Each project belongs to one department
+MariaDB [company]> CREATE TABLE Project (
+    ->     projNo      INT             NOT NULL,
+    ->     projName    VARCHAR(100)    NOT NULL,
+    ->     deptNo      INT             NOT NULL,   -- Which department runs this project
+    ->
+    ->     CONSTRAINT pk_project    PRIMARY KEY (projNo),
+    ->     CONSTRAINT fk_proj_dept  FOREIGN KEY (deptNo) REFERENCES Department(deptNo)
+    -> );
+Query OK, 0 rows affected, 1 warning (0.015 sec)
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- 5. WORKSON TABLE
+MariaDB [company]> --    Tracks which employee worked on which project and for how long
+MariaDB [company]> --    The key is the COMBINATION of empNo + projNo + dateWorked
+MariaDB [company]> CREATE TABLE WorksOn (
+    ->     empNo       INT             NOT NULL,
+    ->     projNo      INT             NOT NULL,
+    ->     dateWorked  DATE            NOT NULL,
+    ->     hoursWorked DECIMAL(5, 2)   NOT NULL,   -- e.g. 7.50 means 7 hours 30 minutes
+    ->
+    ->     CONSTRAINT pk_workson       PRIMARY KEY (empNo, projNo, dateWorked),
+    ->     CONSTRAINT fk_wo_employee   FOREIGN KEY (empNo)   REFERENCES Employee(empNo),
+    ->     CONSTRAINT fk_wo_project    FOREIGN KEY (projNo)  REFERENCES Project(projNo)
+    -> );
+Query OK, 0 rows affected, 1 warning (0.018 sec)
+
+MariaDB [company]> -- ================================================
+MariaDB [company]> --  7.24 — Add integrity constraints to existing tables
+MariaDB [company]> -- ================================================
+MariaDB [company]>
+MariaDB [company]> -- (a) sex must be 'M' or 'F'
+MariaDB [company]> -- (b) position must be one of the four allowed values
+MariaDB [company]> ALTER TABLE Employee
+    ->     ADD CONSTRAINT chk_sex      CHECK (sex IN ('M', 'F')),
+    ->     ADD CONSTRAINT chk_position CHECK (position IN ('Manager', 'Team Leader', 'Analyst', 'Software Developer'));
+Query OK, 0 rows affected (0.053 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+MariaDB [company]>
+MariaDB [company]> -- (c) hoursWorked must be an integer between 0 and 40
+MariaDB [company]> ALTER TABLE WorksOn
+    ->     MODIFY hoursWorked INT NOT NULL,
+    ->     ADD CONSTRAINT chk_hours    CHECK (hoursWorked >= 0 AND hoursWorked <= 40);
+Query OK, 0 rows affected (0.042 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- ================================================
+MariaDB [company]> --  7.25 — View: Projects managed by female managers
+MariaDB [company]> --          ordered by project number
+MariaDB [company]> -- ================================================
+MariaDB [company]>
+MariaDB [company]> CREATE VIEW FemaleManagerProjects AS
+    ->     SELECT p.projNo, p.projName, p.deptNo
+    ->     FROM Project p
+    ->     -- Link project to its department
+    ->     JOIN Department d ON p.deptNo = d.deptNo
+    ->     -- Link department to its manager
+    ->     JOIN Employee e ON d.mgrEmpNo = e.empNo
+    ->     -- Only female managers
+    ->     WHERE e.sex = 'F'
+    ->     ORDER BY p.projNo;
+Query OK, 0 rows affected (0.014 sec)
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- ================================================
+MariaDB [company]> --  7.26 — View: empNo, fName, lName, projName,
+MariaDB [company]> --               and hoursWorked
+MariaDB [company]> -- ================================================
+MariaDB [company]>
+MariaDB [company]> CREATE VIEW EmpProjectHours AS
+    ->     SELECT e.empNo, e.fName, e.lName, p.projName, w.hoursWorked
+    ->     FROM Employee e
+    ->     JOIN WorksOn w  ON e.empNo  = w.empNo
+    ->     JOIN Project p  ON w.projNo = p.projNo;
+Query OK, 0 rows affected (0.011 sec)
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- ================================================
+MariaDB [company]> --  7.27 — The EmpProject view (given in question)
+MariaDB [company]> -- ================================================
+MariaDB [company]>
+MariaDB [company]> CREATE VIEW EmpProject (empNo, projNo, totalHours) AS
+    ->     SELECT w.empNo, w.projNo, SUM(hoursWorked)
+    ->     FROM Employee e, Project p, WorksOn w
+    ->     WHERE e.empNo = w.empNo
+    ->       AND p.projNo = w.projNo
+    ->     GROUP BY w.empNo, w.projNo;
+Query OK, 0 rows affected (0.011 sec)
+
+MariaDB [company]>
+MariaDB [company]> -- (a) Return everything from the view
+MariaDB [company]> SELECT * FROM EmpProject;
+Empty set (0.013 sec)
+
+MariaDB [company]>
+MariaDB [company]> -- (b) Return rows where projNo matches a specific project
+MariaDB [company]> --     The question uses 'SCCS' — since our projNo is an INT,
+MariaDB [company]> --     replace 1 with whatever your actual project number is
+MariaDB [company]> SELECT projNo FROM EmpProject WHERE projNo = 1;
+Empty set (0.003 sec)
+
+MariaDB [company]>
+MariaDB [company]> -- (c) Count how many projects a specific employee has worked on
+MariaDB [company]> --     The question uses 'E1' — since our empNo is an INT,
+MariaDB [company]> --     replace 1 with whatever your actual employee number is
+MariaDB [company]> SELECT COUNT(projNo) FROM EmpProject WHERE empNo = 1;
++---------------+
+| COUNT(projNo) |
++---------------+
+|             0 |
++---------------+
+1 row in set (0.002 sec)
+
+MariaDB [company]>
+MariaDB [company]> -- (d) Total hours worked per employee across all projects
+MariaDB [company]> --     We must use SUM(totalHours) because totalHours is already
+MariaDB [company]> --     a grouped value — we need to aggregate it again here
+MariaDB [company]> SELECT empNo, SUM(totalHours) AS totalHours
+    -> FROM EmpProject
+    -> GROUP BY empNo;
+Empty set (0.000 sec)
+
+MariaDB [company]>
+MariaDB [company]>
+MariaDB [company]> -- ================================================
+MariaDB [company]> --  7.28 — Materialized View Discussion
+MariaDB [company]> -- ================================================
+MariaDB [company]>
+MariaDB [company]> -- The Part table and ExpensiveParts view from the question:
+MariaDB [company]> --
+MariaDB [company]> -- Part (partNo, contract, partCost)
+MariaDB [company]> --
+MariaDB [company]> -- CREATE VIEW ExpensiveParts (partNo) AS
+MariaDB [company]> --     SELECT DISTINCT partNo
+MariaDB [company]> --     FROM Part
+MariaDB [company]> --     WHERE partCost > 1000;
+MariaDB [company]> --
+MariaDB [company]> --
+MariaDB [company]> -- WHAT IS A MATERIALIZED VIEW?
+MariaDB [company]> -- ----------------------------
+MariaDB [company]> -- A normal view runs its query fresh every time you query it.
+MariaDB [company]> -- A materialized view saves (stores) the query result physically
+MariaDB [company]> -- like a real table, so reads are instant without rerunning the query.
+MariaDB [company]> --
+MariaDB [company]> --
+MariaDB [company]> -- HOW TO MAINTAIN ExpensiveParts AS A MATERIALIZED VIEW:
+MariaDB [company]> -- -------------------------------------------------------
+MariaDB [company]> -- Since the view depends on partCost > 1000, we need to keep it
+MariaDB [company]> -- in sync whenever the Part table changes:
+MariaDB [company]> --
+MariaDB [company]> --   ON INSERT into Part:
+MariaDB [company]> --     If the new row has partCost > 1000 AND its partNo is not
+MariaDB [company]> --     already in ExpensiveParts → INSERT the partNo into the view.
+MariaDB [company]> --     If partNo already exists in the view → do nothing.
+MariaDB [company]> --
+MariaDB [company]> --   ON UPDATE of partCost in Part:
+MariaDB [company]> --     If partCost goes ABOVE 1000 → add partNo to view (if not there).
+MariaDB [company]> --     If partCost drops TO or BELOW 1000 → check if any other row
+MariaDB [company]> --     for that partNo still has partCost > 1000. If none do → DELETE
+MariaDB [company]> --     that partNo from the view.
+MariaDB [company]> --
+MariaDB [company]> --   ON DELETE from Part:
+MariaDB [company]> --     If the deleted row had partCost > 1000 → check if any other
+MariaDB [company]> --     row for the same partNo still has partCost > 1000.
+MariaDB [company]> --     If none do → DELETE that partNo from the view.
+MariaDB [company]> --
+MariaDB [company]> --
+MariaDB [company]> -- WHEN CAN YOU SKIP ACCESSING THE BASE TABLE?
+MariaDB [company]> -- --------------------------------------------
+MariaDB [company]> --   INSERT: You only need to check the materialized view itself to
+MariaDB [company]> --   see if the partNo already exists. If it does, no update needed
+MariaDB [company]> --   → no need to touch the Part table at all.
+MariaDB [company]> --
+MariaDB [company]> --   UPDATE / DELETE: You MUST go back to the Part table to check
+MariaDB [company]> --   whether other rows for the same partNo still qualify
+MariaDB [company]> --   (partCost > 1000). You cannot skip the base table here.
